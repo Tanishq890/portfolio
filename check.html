@@ -27,11 +27,43 @@ async function scan1(p,w,h){const f=await frame(p,w,h,.5),W=f.contentWindow,D=W.
   if(hasText&&parseFloat(c.fontSize)<8.5){const k='TINY '+c.fontSize+' '+desc(e);if(!seen.has(k)&&seen.size<70){seen.add(k);out.push(k)}}
  });
  D.querySelectorAll('#root em,#root strong,#root b,#root a').forEach(e=>{if(W.getComputedStyle(e).display!=='inline')return;const p=e.previousSibling,n=e.nextSibling,t=e.textContent;if(p&&p.nodeType===3&&/[\w,.)]$/.test(p.nodeValue)&&/^\w/.test(t))out.push('GLUE '+p.nodeValue.slice(-18)+'|'+t.slice(0,18));if(n&&n.nodeType===3&&/^[\w—(]/.test(n.nodeValue)&&/\w$/.test(t))out.push('GLUE '+t.slice(-18)+'|'+n.nodeValue.slice(0,18))});
+ const rgb=t=>{const m=t.match(/[\d.]+/g).map(Number);return m.length<4?[...m,1]:m};const lum=c=>{const f=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*f[0]+.7152*f[1]+.0722*f[2]};
+ D.querySelectorAll('#root *').forEach(e=>{if(e.closest('svg,.joy-wrap,.footnav-mobile,.chip-note,.snd-invite,.cs-menu-panel'))return;if(![...e.childNodes].some(n=>n.nodeType===3&&/[A-Za-z0-9]/.test(n.nodeValue)))return;const r0=e.getBoundingClientRect();if(!r0.width)return;let a=e,bg=null;while(a&&a!==D.documentElement){const k=W.getComputedStyle(a);if(/gradient|url/.test(k.backgroundImage))return;const b=rgb(k.backgroundColor);if(b[3]>.6){bg=b;break}a=a.parentElement}if(!bg)return;const fg=rgb(W.getComputedStyle(e).color);const mix=fg.slice(0,3).map((v,i)=>v*fg[3]+bg[i]*(1-fg[3]));const L1=lum(mix),L2=lum(bg);const cr=(Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);if(cr<2.4)out.push('FAINT '+cr.toFixed(1)+' '+desc(e))});
  D.querySelectorAll('img').forEach(i=>{if(i.complete&&!i.naturalWidth)out.push('BROKEN IMG '+i.src.slice(0,90));if(!i.hasAttribute('alt'))out.push('NOALT '+i.src.slice(0,60))});
  D.querySelectorAll('.cs-anim nav .nav-links a[href^="#"]').forEach(a=>{if(!D.querySelector(a.getAttribute('href')))out.push('DEAD ANCHOR '+a.getAttribute('href'))});
  D.querySelectorAll('video').forEach(v=>out.push('VIDEO err='+(v.error&&v.error.code)+' ready='+v.readyState+' dur='+v.duration+' '+(v.currentSrc||'').split('/').pop()));
  f.parentElement.remove();if(f.errs.length)out.push('ERR '+f.errs.join(' || ').slice(0,500));
  return out}
 async function scan(){const ps=(q.get('p')||'/').split(','),ws=(q.get('ws')||'390').split(',');const jobs=[];for(const p of ps)for(const w of ws)jobs.push([p,w]);const res=[];await Promise.all([0,1,2,3].map(async()=>{while(jobs.length){const [p,w]=jobs.shift();const r=await scan1(p,+w,+w<700?800:900);o.textContent+='### '+p+' @'+w+'\n'+r.join('\n')+'\n'}}));o.textContent+='SCAN DONE'}
-(q.get('scan')?scan:view)().catch(e=>o.textContent+='FAIL '+e.stack);
+async function act(){const say=(ok,t)=>o.textContent+=(ok?'pass ':'FAIL ')+t+'\n';
+for(const w of [390,1280]){o.textContent+='## '+w+'\n';const f=await frame('/',w,800,.5);const W=f.contentWindow;const D=()=>f.contentDocument;const $=x=>D().querySelector(x),$$=x=>[...D().querySelectorAll(x)];const T=(x,t)=>$$(x).find(e=>e.textContent.trim().toLowerCase().includes(t.toLowerCase()));const top=e=>Math.round(e.getBoundingClientRect().top);
+ const step=async(n,fn)=>{try{const r=await fn();say(r!==false,n+(typeof r==='string'?' ['+r+']':''))}catch(e){say(false,n+' '+e.message)}};
+ const bad=m=>{throw Error(m)};
+ await wait(1200);
+ await step('joy hello',()=>$('.joy-bubble').textContent);
+ await step('joy bubble fits',()=>{const b=$('.joy-bubble'),r=b.getBoundingClientRect();return r.left>=0&&r.right<=w&&b.scrollWidth<=b.clientWidth+1});
+ const menu=async s=>{if(w<640){$('.footnav-burger').click();await wait(300);T('.footnav-mobile-panel a',s).click()}else T('.footnav a',s).click()};
+ for(const s of ['Notes','Saves','Books','About'])await step('menu '+s,async()=>{await menu(s);await wait(1600);const cur=$((w<640?'.footnav-mobile-panel':'.footnav')+' a.current').textContent;const y=s==='About'?W.scrollY:top($('[data-id='+s.toLowerCase()+']'));if(cur!==s||(s!=='Books'&&Math.abs(y)>90))bad(cur+' '+y);return cur+' '+y+' joy says '+$('.joy-bubble').textContent});
+ for(const s of ['breakdowns','thoughts','learning'])await step('note filter '+s,async()=>{$$('.filters')[0].querySelectorAll('.filter').forEach(b=>{if(b.textContent.toLowerCase()===s)b.click()});await wait(200);const m=$('[data-id=notes] .show-more');return $$('.note-card').length+' shown, '+(m?m.textContent:'no button')});
+ await step('note opens',async()=>{$$('.note-card')[0].click();await wait(500);const r=$('.bk-card').getBoundingClientRect();if(r.right>w||r.left<0||r.bottom>802)bad('off screen');$$('.bk-nav')[1].click();await wait(200);$('.bk-x').click();await wait(300);return !$('.bk-card')});
+ const type=async v=>{const i=$('.search');Object.getOwnPropertyDescriptor(W.HTMLInputElement.prototype,'value').set.call(i,v);i.dispatchEvent(new W.Event('input',{bubbles:true}));await wait(300)};
+ await step('save search',async()=>{await type('wind');const a=$$('.save-card').length;await type('zzzz');const b=T('p','No saves match');await type('');return a>=1&&!!b});
+ await step('saves show more',async()=>{$('[data-id=saves] .show-more').click();await wait(300);return $$('.save-card').length+' cards'});
+ await step('book opens',async()=>{$$('.book')[0].click();await wait(500);const ok=!!$('.bk-card');$('.bk-x').click();await wait(300);return ok});
+ await step('time zones',async()=>{$('.toggle').click();await wait(200);return $('.tz-label').textContent});
+ await step('sound switch',async()=>{$('.snd-toggle').click();await wait(200);const a=$('.snd-toggle').getAttribute('aria-pressed');$('.snd-toggle').click();return a==='true'});
+ for(const t of ['gaming studios','mobile games','SaaS','experimental','crypto'])await step('intro phrase '+t,async()=>{T('.tip-term',t).click();await wait(300);const p=$('.tip-pop').getBoundingClientRect();if(p.right>w||p.left<0)bad('off screen '+Math.round(p.left)+' to '+Math.round(p.right));if(t!=='crypto'){T('.tip-term',t).click();await wait(150);return true}$$('.tip-row')[0].click();await wait(900);return W.location.pathname+' scroll '+W.scrollY});
+ await step('back to work',async()=>{$('.case-back-btn,.jp-back').click();await wait(900);return W.location.pathname==='/work'?$('.joy-bubble').textContent:false});
+ for(const t of ['Clients','Experiments','Mobile','All'])await step('work filter '+t,async()=>{T('.work-tab',t).click();await wait(700);return $('.work-title').textContent+' / '+$('.work-tracker-of').textContent});
+ await step('open project',async()=>{$('.work-panel[aria-hidden=false]').click();await wait(900);return W.location.pathname+' scroll '+W.scrollY});
+ await step('next project opens at top',async()=>{W.scrollTo({top:99999,behavior:'instant'});await wait(2200);const j=$('.joy-bubble').textContent;const p=W.location.pathname;$('.cs-rec-card').click();await wait(600);if(W.location.pathname===p||W.scrollY>5)bad(W.location.pathname+' '+W.scrollY);return j+' then '+W.location.pathname});
+ if(w<900)await step('side dots jump',async()=>{const d=$$('.cs-rail-dot');d[2].click();await wait(1800);return $('.cs-rail-active')===d[2]?'dot 3 of '+d.length:false});else await step('top links jump',async()=>{const a=$$('.nav-links a')[2];a.click();await wait(1800);return 'at '+top($(a.getAttribute('href')))});
+ await step('browser back',async()=>{W.history.back();await wait(900);return W.location.pathname});
+ await step('changelog',async()=>{await menu('About');await wait(1200);$('.colophon a').click();await wait(800);return W.location.pathname+' scroll '+W.scrollY+' joy says '+$('.joy-bubble').textContent});
+ await step('joy story',async()=>{$('.joy').dispatchEvent(new W.MouseEvent('click',{bubbles:true}));await wait(2500);if(!$('.jm'))bad('not open');const r=$('.jm-x').getBoundingClientRect(),c=$('.jm-ch.on').getBoundingClientRect();$('.jm-x').click();await wait(400);return !$('.jm')&&c.left>=0&&c.right<=w&&r.right<=w});
+ await step('errors',()=>f.errs.length?bad(f.errs.join(' | ').slice(0,300)):'none');
+ f.parentElement.remove()}
+o.textContent+='ACT DONE'}
+
+(q.get('act')?act:q.get('scan')?scan:view)().catch(e=>o.textContent+='FAIL '+e.stack);
 </script>

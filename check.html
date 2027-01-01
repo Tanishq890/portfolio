@@ -65,5 +65,6 @@ for(const w of [390,1280]){o.textContent+='## '+w+'\n';const f=await frame('/',w
  f.parentElement.remove()}
 o.textContent+='ACT DONE'}
 
-(q.get('act')?act:q.get('scan')?scan:view)().catch(e=>o.textContent+='FAIL '+e.stack);
+async function multi(){const its=q.get('m').split(',').map(x=>x.split(':'));const s=+q.get('s')||.4;await Promise.all(its.map(async([p,w,h,y])=>{const f=await frame(p,+w,+h,s);f.contentDocument.documentElement.style.scrollBehavior='auto';await wait(300);f.contentWindow.scrollTo(0,+y||0)}));if(q.get('do'))for(const f of document.querySelectorAll('iframe')){for(const sel of q.get('do').split('|')){const e=f.contentDocument.querySelector(sel);if(e)e.dispatchEvent(new f.contentWindow.MouseEvent('click',{bubbles:true,cancelable:true}));else o.textContent+='no '+sel+' ';await wait(500)}}await wait(2000);o.textContent+='MULTI DONE'}
+(q.get('m')?multi:q.get('act')?act:q.get('scan')?scan:view)().catch(e=>o.textContent+='FAIL '+e.stack);
 </script>
